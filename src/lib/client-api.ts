@@ -1,11 +1,13 @@
 /**
- * Browser-side API calls (Client Components). These go straight from the user's browser to
- * Spring Boot, so they need NEXT_PUBLIC_API_URL and the backend's CORS config.
+ * Browser-side API calls (Client Components). They go to /bff/... on our own Next.js origin; the
+ * route handler in app/bff adds the access token from the HttpOnly cookie and forwards to Spring.
+ * Only the live seat stream (public, no token) goes straight to Spring.
  */
 import { toSeatRows, type ApiHold, type ApiOrder, type ApiPaymentSession, type ApiSeatMap } from "./adapters";
 import type { SeatRow } from "./types";
 
-const BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+const BASE = "/bff";
+const PUBLIC_API = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 
 /** RFC 9457 problem details from Spring, plus our extra "seats" field on 409. */
 export interface Problem {
@@ -24,6 +26,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<Result<T>> {
       headers: { Accept: "application/json", "Content-Type": "application/json", ...init?.headers },
       cache: "no-store",
     });
+    if (res.status === 401 && typeof window !== "undefined") {
+      // signed out (or the session ended): sign in, then come back to this page
+      const here = window.location.pathname + window.location.search;
+      window.location.assign(`/login?next=${encodeURIComponent(here)}`);
+      return { ok: false, problem: { status: 401, detail: "Please sign in to continue." } };
+    }
     if (res.ok) {
       const data = res.status === 204 ? (undefined as T) : ((await res.json()) as T);
       return { ok: true, data };
@@ -50,7 +58,7 @@ export function releaseHold(holdId: string): Promise<Result<void>> {
 
 /** Server-Sent Events URL for live seat changes of one show. */
 export function seatStreamUrl(showId: number): string {
-  return `${BASE}/api/shows/${showId}/seats/stream`;
+  return `${PUBLIC_API}/api/shows/${showId}/seats/stream`;
 }
 
 // ---------- Orders & payments (Phase 3) ----------

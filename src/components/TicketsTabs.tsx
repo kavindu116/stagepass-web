@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ticketsPdfUrl } from "@/lib/public-url";
 import type { Booking, BookingStatus } from "@/lib/types";
 
 const badge: Record<BookingStatus, string> = {
@@ -53,7 +54,9 @@ export function TicketsTabs({ bookings }: { bookings: Booking[] }) {
                   >
                     View tickets
                   </Link>
-                  <button type="button" className="rounded-[10px] border border-line-soft px-4 py-3 text-[15px] hover:border-soft">PDF</button>
+                  <a href={ticketsPdfUrl(b.id)} className="rounded-[10px] border border-line-soft px-4 py-3 text-[15px] hover:border-soft">
+                    PDF
+                  </a>
                   <button type="button" className="px-2 py-3 text-sm text-muted underline hover:text-ink">Request cancel</button>
                 </>
               ) : (

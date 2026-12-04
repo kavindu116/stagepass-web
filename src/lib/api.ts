@@ -3,7 +3,12 @@
  * Browser-side calls (seat polling, POST /holds) live in client-api.ts.
  *
  * LIVE: events, event details, seat map, holds, orders, My Tickets
+ *
+ * Private calls (holds, orders, My Tickets) send the user's access token from the HttpOnly cookie.
+ * Public calls send nothing, so an expired token can never break the event pages.
  */
+import { redirect } from "next/navigation";
+import { getAccessToken } from "./session";
 import {
   toBooking,
   toEventItemFromDetail,
@@ -31,14 +36,21 @@ export class ApiError extends Error {
   }
 }
 
-async function apiGet<T>(path: string): Promise<T | undefined> {
+async function apiGet<T>(path: string, opts: { auth?: boolean } = {}): Promise<T | undefined> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (opts.auth) {
+    const token = await getAccessToken();
+    if (!token) redirect("/login");              // middleware normally catches this first
+    headers.Authorization = `Bearer ${token}`;
+  }
   let res: Response;
   try {
     // no-store: seat availability changes all the time, never serve a cached copy
-    res = await fetch(`${API_URL}${path}`, { cache: "no-store", headers: { Accept: "application/json" } });
+    res = await fetch(`${API_URL}${path}`, { cache: "no-store", headers });
   } catch {
     throw new ApiError(`Cannot reach the Stagepass API at ${API_URL}. Is the backend running?`);
   }
+  if (res.status === 401 && opts.auth) redirect("/login");   // token revoked (e.g. signed out elsewhere)
   if (res.status === 404) return undefined;
   if (!res.ok) {
     // Spring returns RFC 9457 problem details: { title, status, detail }
@@ -89,19 +101,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** undefined when the hold doesn't exist or has expired. */
 export async function fetchHold(holdId: string): Promise<ApiHold | undefined> {
   if (!UUID_RE.test(holdId)) return undefined;
-  return apiGet<ApiHold>(`/api/holds/${holdId}`);
+  return apiGet<ApiHold>(`/api/holds/${holdId}`, { auth: true });
 }
 
 const ORDER_REF_RE = /^SP-[A-Z0-9]{6}$/;
 
-/** undefined when the order doesn't exist. */
+/** undefined when the order doesn't exist - or belongs to someone else (the API answers 404). */
 export async function fetchOrder(orderRef: string): Promise<ApiOrder | undefined> {
   if (!ORDER_REF_RE.test(orderRef)) return undefined;
-  return apiGet<ApiOrder>(`/api/orders/${orderRef}`);
+  return apiGet<ApiOrder>(`/api/orders/${orderRef}`, { auth: true });
 }
 
 /** My Tickets (the signed-in user's confirmed orders). */
 export async function fetchMyBookings(): Promise<Booking[]> {
-  const orders = await apiGet<ApiMyOrder[]>("/api/me/orders");
+  const orders = await apiGet<ApiMyOrder[]>("/api/me/orders", { auth: true });
   return (orders ?? []).map((o) => toBooking(o));
 }

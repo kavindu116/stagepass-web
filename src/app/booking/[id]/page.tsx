@@ -4,10 +4,11 @@ import { notFound } from "next/navigation";
 import { BookingPoller } from "@/components/BookingPoller";
 import { Header } from "@/components/Header";
 import { CheckIcon } from "@/components/icons";
-import { QrCode } from "@/components/QrCode";
+import { TicketQr } from "@/components/TicketQr";
 import { formatShowTime } from "@/lib/adapters";
 import { fetchOrder } from "@/lib/api";
 import { formatLKR } from "@/lib/format";
+import { ticketsPdfUrl } from "@/lib/public-url";
 
 export const metadata: Metadata = { title: "Your booking" };
 
@@ -64,7 +65,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           </div>
           <h1 className="font-display text-[42px] font-bold tracking-tight">You&apos;re going!</h1>
           <p className="text-[17px] text-soft">
-            Booking <strong className="text-ink">#{order.orderRef}</strong> confirmed. Tickets go to {order.contactEmail}.
+            Booking <strong className="text-ink">#{order.orderRef}</strong> confirmed. We&apos;ve emailed your tickets to {order.contactEmail}.
           </p>
         </div>
 
@@ -77,7 +78,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
                 <span className="text-sm text-violet-tint">{d.dateLabel}{doors ? ` · Doors ${doors}` : ` · ${d.time}`}</span>
               </div>
               <div className="flex flex-wrap items-center gap-6 p-6">
-                <QrCode label={`QR code for seat ${t.seat}`} />
+                <TicketQr code={t.code} seat={t.seat} used={t.status === "USED"} />
                 <div className="grid flex-[1_1_120px] grid-cols-2 gap-3.5">
                   <div>
                     <span className="text-xs tracking-wide text-muted">ROW</span>
@@ -98,7 +99,12 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
         </div>
 
         <div className="flex flex-wrap justify-center gap-3">
-          <button type="button" className="rounded-xl bg-accent px-6 py-4 font-bold text-accent-ink hover:bg-accent-hover">Download PDF</button>
+          <a
+            href={ticketsPdfUrl(order.orderRef)}
+            className="rounded-xl bg-accent px-6 py-4 font-bold text-accent-ink hover:bg-accent-hover"
+          >
+            Download PDF
+          </a>
           <button type="button" className="rounded-xl border border-line-soft px-6 py-4 hover:border-soft">Add to calendar</button>
           <Link href="/tickets" className="rounded-xl border border-line-soft px-6 py-4 hover:border-soft">View my tickets</Link>
         </div>

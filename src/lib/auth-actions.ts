@@ -52,3 +52,11 @@ export async function logoutAction() {
   clearSessionCookies(store);
   redirect("/");
 }
+
+/** Called by the Google button with the ID token ("credential") Google gave the browser. */
+export async function googleSignInAction(credential: string, next: string): Promise<{ error?: string }> {
+  const result = await authRequest("google", { credential }, (await headers()).get("user-agent"));
+  if (!result.ok) return { error: result.detail };
+  setSessionCookies(await cookies(), result.data);
+  redirect(safeNext(next));
+}

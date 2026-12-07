@@ -11,7 +11,7 @@ export type AuthResult =
   | { ok: false; status: number; detail: string; fieldErrors?: Record<string, string> };
 
 export async function authRequest(
-  action: "login" | "register" | "refresh" | "logout",
+  action: "login" | "register" | "google" | "refresh" | "logout",
   body: Record<string, unknown>,
   userAgent?: string | null,
 ): Promise<AuthResult> {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { loginAction, registerAction, type AuthFormState } from "@/lib/auth-actions";
+import { GoogleButton } from "./GoogleButton";
 
 type Mode = "login" | "register";
 
@@ -18,6 +19,15 @@ export function AuthForm({ mode, next }: { mode: Mode; next: string }) {
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate={false}>
       <input type="hidden" name="next" value={next} />
+
+      {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+        <>
+          <GoogleButton next={next} text={mode === "login" ? "continue_with" : "signup_with"} />
+          <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
+            <span className="h-px flex-1 bg-line" /> or with email <span className="h-px flex-1 bg-line" />
+          </div>
+        </>
+      )}
 
       {state.error && (
         <p role="alert" className="rounded-xl bg-warn-bg px-4 py-3 text-sm text-warn">

@@ -23,6 +23,7 @@ import {
   type ApiSeatMap,
 } from "./adapters";
 import type { Booking, Category, EventItem, SeatRow } from "./types";
+import type { Profile } from "./profile";
 
 export const API_URL = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 
@@ -116,4 +117,9 @@ export async function fetchOrder(orderRef: string): Promise<ApiOrder | undefined
 export async function fetchMyBookings(): Promise<Booking[]> {
   const orders = await apiGet<ApiMyOrder[]>("/api/me/orders", { auth: true });
   return (orders ?? []).map((o) => toBooking(o));
+}
+
+/** The signed-in user's profile (GET /api/me). */
+export async function fetchProfile(): Promise<Profile | undefined> {
+  return apiGet<Profile>("/api/me", { auth: true });
 }

@@ -1,71 +1,140 @@
-# Stagepass — Customer Web (Next.js)
+# Stagepass — Web
 
-Customer side of the Event Ticket Booking Platform, built from the canvas designs.
+Next.js frontend for **Stagepass**, an event ticket booking platform for Sri Lanka. Browse events, pick seats on a **live seat map**, pay with **PayHere**, and get **QR e-tickets** by email and in your account.
 
-**Stack:** Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS v4
+> Backend (Spring Boot, PostgreSQL, Redis, Kafka): [StagePass-Backend](https://github.com/kavindu116/StagePass-Backend)
 
-## Run it
+![Next.js](https://img.shields.io/badge/Next.js-15-black) ![React](https://img.shields.io/badge/React-19-61DAFB) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6) ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-38BDF8)
 
-```bash
-npm install
-npm run dev
-# open http://localhost:3000
+---
+
+## Features
+
+- **Event discovery** — search, category filters, sorting; event pages with shows, tiers and live availability.
+- **Live seat map** — seats update in real time over Server-Sent Events when other people hold, release or buy them (with a polling fallback).
+- **Seat holds with a countdown** — selected seats are reserved for 10 minutes while you check out.
+- **Checkout + PayHere** — idempotent order creation (safe to double-click), PayHere sandbox checkout, or a local payment simulator in development.
+- **Tickets** — booking confirmation page with a signed QR code per seat, PDF download, and "My Tickets" (upcoming / past).
+- **Accounts** — email + password or **Continue with Google**, profile details, notification settings, password change, "sign out everywhere".
+
+---
+
+## How authentication works (BFF pattern)
+
+Tokens never reach browser JavaScript. Next.js acts as a small **Backend-for-Frontend**:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant N as Next.js (server)
+    participant S as Spring API
+    B->>N: Sign in (server action)
+    N->>S: POST /api/auth/login
+    S-->>N: access JWT + refresh token
+    N-->>B: Set-Cookie sp_at, sp_rt (HttpOnly, SameSite=Lax)
+    B->>N: GET /bff/api/orders/SP-XXXX (cookie sent automatically)
+    N->>S: same request + Authorization: Bearer <access JWT>
+    S-->>B: response streamed back
+    Note over B,N: access cookie expired?<br/>middleware.ts refreshes it before the request runs
 ```
 
-## Screens → routes
+- **`middleware.ts`** refreshes an expired access token using the refresh cookie (the backend rotates it), passes the new token to the same request, and sends signed-out users from private pages to `/login?next=…`.
+- **`app/bff/[...path]/route.ts`** forwards browser API calls to Spring with the Bearer token, blocks cross-site writes and `../` paths, and streams responses (JSON, PDFs, PNGs).
+- **Server actions** (`lib/auth-actions.ts`, `lib/profile-actions.ts`) handle sign-in, Google sign-in, profile updates and sign-out, and set the cookies.
+- `?next=` redirects only go to paths on this site (no open redirects).
 
-| # | Screen | Route | Type |
-|---|---|---|---|
-| 1 | Home | `/` | Server |
-| 2 | Event listing + filters | `/events?category=&city=&max=&sort=&q=` | Server (GET-form filters) |
-| 3 | Event details | `/events/[id]` | Server |
-| 4 | Waiting room | `/events/[id]/queue` | Server |
-| 5 | Seat selection | `/events/[id]/seats` | Server + `SeatMap` client |
-| 6 | Checkout | `/checkout?event=&seats=` | Server + `CheckoutForm` client |
-| 7 | Payment | `/checkout/payment?event=&seats=` (`&status=failed` shows the error state) | Server + `PaymentForm` client |
-| 8 | Booking confirmed | `/booking/[id]?event=&seats=` | Server |
-| 9 | My Tickets | `/tickets` | Server + `TicketsTabs` client |
-| 10 | Sign in / Register | `/login`, `/register` | `AuthCard` client |
-| 11 | Profile | `/profile` | Server |
+---
 
-Try the full flow: Home → an event → **Book now** → pick seats → **Hold seats & continue** → tick terms → **Continue to payment** → **Pay**.
-The `[Music Festival]` event goes through the waiting room first.
+## Tech stack
+
+- **Next.js 15** (App Router, server components, server actions, middleware, route handlers)
+- **React 19** (`useActionState`, transitions), **TypeScript** in strict mode
+- **Tailwind CSS v4** with `@theme` design tokens
+- **Google Identity Services** for Google Sign-In
+- **EventSource (SSE)** for the live seat map
+
+---
+
+## Getting started
+
+### Prerequisites
+- Node.js 20+
+- The [backend](https://github.com/kavindu116/StagePass-Backend) running on `http://localhost:8080`
+
+### Setup
+```bash
+npm install
+cp .env.local.example .env.local
+npm run dev
+```
+Open http://localhost:3000.
+
+Dev account (from the backend seed data): `customer@stagepass.dev` / `Stagepass123!`
+
+### Environment variables (`.env.local`)
+
+| Variable | Purpose |
+|---|---|
+| `API_URL` | Spring API, called by the Next.js server (server components, `/bff`, sign-in) |
+| `NEXT_PUBLIC_API_URL` | Same API for the browser — only used for the public live seat stream |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google OAuth client ID (optional; the Google button is hidden when empty) |
+
+For Google Sign-In, add `http://localhost:3000` and `http://localhost` to **Authorized JavaScript origins** in Google Cloud Console, and set the same client ID as `GOOGLE_CLIENT_ID` in the backend.
+
+`NEXT_PUBLIC_*` values are read when the dev server starts, so restart `npm run dev` after changing them.
+
+---
 
 ## Project structure
 
 ```
-src/
-  app/                 # routes (see table above)
-  components/
-    Header.tsx         # Logo, Header, Footer, Avatar
-    EventCard.tsx      # EventCard (grid) + EventRow (list)
-    SeatMap.tsx        # live seat map, selection, max 6, hold & continue
-    HoldTimer.tsx      # 10-min countdown (matches Redis TTL)
-    CheckoutSteps.tsx  CheckoutForm.tsx  PaymentForm.tsx  OrderSummary.tsx
-    TicketsTabs.tsx  AuthCard.tsx  QrCode.tsx  icons.tsx
-  lib/
-    types.ts           # EventItem, Tier, Seat, Booking …
-    api.ts             # ← pages call ONLY this. Swap mocks for fetch() here
-    mock-data.ts       # fake events, seat map, bookings
-    order.ts           # rebuilds an order draft from ?event=&seats=
-    format.ts          # formatLKR, param helpers
-  app/globals.css      # design tokens (@theme) — same palette as the designs
+src
+├── app
+│   ├── page.tsx                     home
+│   ├── events/                      list, details, seat selection (?show=)
+│   ├── checkout/                    contact details, payment (?order=)
+│   ├── booking/[id]/                confirmation, QR tickets, PDF download
+│   ├── tickets/                     My Tickets
+│   ├── profile/                     personal details, notifications, security
+│   ├── login/, register/            email + Google sign-in
+│   └── bff/[...path]/route.ts       authenticated proxy to the Spring API
+├── components                       SeatMap, HoldTimer, CheckoutForm, PaymentForm,
+│                                    AuthForm, GoogleButton, ProfileView, TicketQr, …
+├── lib
+│   ├── api.ts                       server-side API calls
+│   ├── client-api.ts                browser-side API calls (via /bff)
+│   ├── adapters.ts                  backend DTOs → UI models (Asia/Colombo time)
+│   ├── session.ts                   session cookies, safe redirects
+│   ├── auth-actions.ts              sign in / register / Google / sign out
+│   └── profile-actions.ts           profile, notifications, password
+└── middleware.ts                    token refresh + private-page guard
 ```
 
-## Connecting the Spring Boot backend
+---
 
-1. Add `.env.local` → `NEXT_PUBLIC_API_URL=http://localhost:8080/api`
-2. Replace the mock returns in `src/lib/api.ts` with `fetch` calls (endpoint list is in that file).
-3. Look for `TODO (backend)` comments — each one says which endpoint replaces the mock:
-   - `SeatMap` → WebSocket `/topic/event/{id}/seats` + `POST /holds`
-   - `CheckoutForm` → `POST /orders` (personal data in the body, not the URL)
-   - `PaymentForm` → gateway session + poll order status after the webhook
-   - `queue/page.tsx` → queue position + admission token
-   - `AuthCard` → `/auth/login`, `/auth/register`, Google OAuth2
-4. Once orders exist on the backend, switch `?event=&seats=` to `?order={orderId}` in `lib/order.ts`.
+## Scripts
 
-## Notes
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server on port 3000 |
+| `npm run build` | Production build |
+| `npm start` | Run the production build |
+| `npm run lint` | ESLint |
 
-- Prices, artist names and venues are `[placeholders]`.
-- Fonts (DM Sans, Space Grotesk) load through `next/font/google`, so the first build needs internet.
-- `QrCode.tsx` is a placeholder graphic — use `qrcode.react` with the signed ticket token later.
+---
+
+## Roadmap
+
+- [x] Customer booking flow with live seats and PayHere
+- [x] E-tickets with QR codes and PDF
+- [x] Accounts, Google Sign-In, profile
+- [ ] Organizer dashboard: event builder, sales reports, QR scanner
+- [ ] Deployment
+
+---
+
+## Author
+
+**Kavindu Lakshan** — Software Engineering undergraduate
+
+[GitHub](https://github.com/kavindu116) · [LinkedIn](https://www.linkedin.com/in/kavindu-lakshan2003) · [Portfolio](https://kavindu116.github.io)
